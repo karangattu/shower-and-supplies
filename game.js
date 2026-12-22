@@ -38,7 +38,10 @@ const SERVICE_INFO = {
     dryer: { label: 'Ready to dry', action: 'Move to dryer', unavailable: 'Waiting for dryer', busy: 'Drying' }
 };
 const MAX_GUESTS_LEFT = 5;
-const VOLUNTEER_COST = 50;
+const DAY_LENGTH = 45000;
+const SHELF_LIMIT = 5;
+const VOLUNTEER_BASE_COST = 50;
+const VOLUNTEER_COST_STEP = 25;
 const SUPABASE_URL = 'https://ovwktjjeoowlktdfbuuu.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_B2pz5WTA3UEVUeKACIgmBw_8_r0S3kU';
 const LEADERBOARD_URL = `${SUPABASE_URL}/rest/v1/${encodeURIComponent('showers and supplies')}`;
@@ -47,7 +50,7 @@ const leaderboard = byId('leaderboard-modal');
 const gameOver = byId('game-over-modal');
 const board = byId('game-container');
 const stationButtons = document.querySelectorAll('.board-navigation button');
-const mobileBoard = matchMedia('(max-width: 980px)');
+const mobileBoard = matchMedia('(max-width: 620px) and (orientation: portrait)');
 const guestQueue = byId('guest-queue');
 const dropArea = byId('supply-drop-area');
 const bins = byId('supply-bins');
@@ -88,6 +91,49 @@ function difficulty() {
     return Math.floor(game.served / 7);
 }
 
+// Shrinks steadily to the knee, then keeps shrinking 4% per level so the game never levels off.
+function ramp(knee) {
+    const level = difficulty();
+    const kneeLevel = (1 - knee) / 0.07;
+    return level <= kneeLevel ? 1 - 0.07 * level : knee * 0.96 ** (level - kneeLevel);
+}
+
+// Items in stock or waiting to be sorted, minus those guests have already asked for.
+function spareStock(type) {
+    let spare = game.inventory[type];
+    for (const supply of game.supplies.values()) if (supply === type) spare++;
+    for (const guest of game.guests.values()) if (guest.requests?.has(type)) spare--;
+    return spare;
+}
+
+function donationTypes() {
+    return Object.keys(ITEM_TYPES).filter(type => type !== game.event.shortage && spareStock(type) < SHELF_LIMIT);
+}
+
+function pick(list) {
+    return list[Math.floor(Math.random() * list.length)];
+}
+
+function volunteerCost() {
+    return VOLUNTEER_BASE_COST + VOLUNTEER_COST_STEP * game.volunteerCalls;
+}
+
+function startDay(day) {
+    // Skip a shortage that would leave a guest waiting for an item that can't arrive.
+    const events = DAILY_EVENTS.filter(event => event !== game.event &&
+        !(event.shortage && spareStock(event.shortage) < 0));
+    game.day = day;
+    game.dayEndsAt = game.time + DAY_LENGTH;
+    game.event = pick(events);
+    byId('day-label').textContent = `Day ${day} update`;
+    byId('daily-event-text').textContent = game.event.text;
+    byId('daily-event-art').src = `assets/${game.event.art}.webp`;
+    const bulletin = byId('bulletin');
+    bulletin.classList.remove('new-day');
+    void bulletin.offsetWidth; // Restarts the highlight animation.
+    bulletin.classList.toggle('new-day', day > 1);
+}
+
 function showStation(panelId, reveal = true) {
     for (const panel of board.children) {
         panel.classList.toggle('active-panel', panel.id === panelId);
@@ -108,10 +154,9 @@ function startGame() {
     gameOver.close();
     game = {
         score: 0, served: 0, guestsLeft: 0, stress: 0, time: 0, nextGuestAt: 1000, nextDropAt: 0,
-        nextGuestId: 1, nextSupplyId: 1, volunteersUntil: 0,
+        nextGuestId: 1, nextSupplyId: 1, volunteersUntil: 0, volunteerCalls: 0,
         selectedGuest: null, selectedSupply: null, guests: new Map(), supplies: new Map(),
         inventory: { shirts: 2, pants: 2, jackets: 1, toothbrush: 2, shoes: 2, razor: 1, sleepingBags: 1 },
-        event: DAILY_EVENTS[Math.floor(Math.random() * DAILY_EVENTS.length)],
         equipment: [
             { id: 'shower-0', type: 'shower', name: 'Stall 1', state: 'available' },
             { id: 'shower-1', type: 'shower', name: 'Stall 2', state: 'available' },
@@ -122,8 +167,7 @@ function startGame() {
     dragged = null;
     clearTimeout(messageTimer);
     byId('game-message').textContent = '';
-    byId('daily-event-text').textContent = game.event.text;
-    byId('daily-event-art').src = `assets/${game.event.art}.webp`;
+    startDay(1);
     byId('welcome').hidden = true;
     byId('shift').hidden = false;
     byId('help-btn').hidden = false;
@@ -190,6 +234,7 @@ function tick(elapsed) {
         if (game.time >= unit.endsAt) finishEquipment(unit);
     }
 
+    if (game.time >= game.dayEndsAt) startDay(game.day + 1);
     if (game.time >= game.nextGuestAt) spawnGuest();
 }
 
@@ -197,7 +242,7 @@ function spawnGuest() {
     const number = game.nextGuestId;
     const profile = GUEST_PROFILES[(number - 1) % GUEST_PROFILES.length];
     const active = [...game.guests.values()].filter(guest => guest.state !== 'requesting' && guest.state !== 'dryer');
-    if (!profile.suppliesOnly && active.length >= 5) {
+    if (!profile.suppliesOnly && active.length >= 5 + Math.floor(difficulty() / 3)) {
         game.nextGuestAt = game.time + 1500;
         return;
     }
@@ -207,29 +252,33 @@ function spawnGuest() {
         requestSupplies(guest);
     } else {
         const laundryChance = (profile.laundryChance ?? 0.2) * (game.event.laundryChance ?? 1);
-        guest.state = Math.random() < laundryChance ? 'washer' : 'shower';
+        // There is only one washer, so a run of bad luck shouldn't fill the queue with laundry.
+        const washQueue = active.filter(other => other.state === 'washer').length;
+        const washerFull = washQueue >= 2 + Math.floor(difficulty() / 3);
+        guest.state = !washerFull && Math.random() < laundryChance ? 'washer' : 'shower';
     }
     resetWait(guest);
     game.guests.set(guest.id, guest);
-    const arrival = (3750 + 1500 * Math.random()) * Math.max(0.3, 1 - 0.07 * difficulty());
-    game.nextGuestAt = game.time + arrival / (game.event.arrivalSpeed ?? 1) * (game.served >= 6 ? 1.3 : 1);
+    const arrival = (4300 + 1700 * Math.random()) * ramp(0.3);
+    game.nextGuestAt = game.time + arrival / (game.event.arrivalSpeed ?? 1);
     renderGuests();
 }
 
 function requestSupplies(guest) {
     guest.state = 'requesting';
-    if (guest.profile.supplies) {
-        guest.requests = new Set(guest.profile.supplies);
-        return;
+    // Guests never ask for an item that a delayed delivery has made impossible to give.
+    const possible = Object.keys(ITEM_TYPES).filter(type => type !== game.event.shortage || spareStock(type) > 0);
+    const requests = new Set((guest.profile.supplies ?? []).filter(type => possible.includes(type)));
+    if (requests.size === 0) requests.add(pick(possible));
+    const extraChance = (guest.profile.supplies ? 0 : 0.2) + 0.08 * difficulty();
+    if (requests.size === 1 && Math.random() < extraChance) {
+        requests.add(pick(possible.filter(type => !requests.has(type))));
     }
-
-    const types = Object.keys(ITEM_TYPES);
-    const count = Math.random() < Math.min(0.8, 0.2 + 0.08 * difficulty()) ? 2 : 1;
-    guest.requests = new Set(Array.from({ length: count }, () => types[Math.floor(Math.random() * types.length)]));
+    guest.requests = requests;
 }
 
 function resetWait(guest) {
-    guest.waitMax = 30000 * Math.max(0.5, 1 - 0.07 * difficulty()) * (game.event.patience ?? 1);
+    guest.waitMax = 30000 * ramp(0.5) * (game.event.patience ?? 1);
     guest.waitLeft = guest.waitMax;
 }
 
@@ -242,7 +291,7 @@ function startService(guestId, unit) {
     const base = { shower: 10000, washer: 12000, dryer: 8000 }[unit.type];
     const speed = unit.type === 'shower' ? game.event.showerSpeed : game.event.laundrySpeed;
     startEquipment(unit, 'occupied', base * (1 + 0.06 * difficulty()) / (speed ?? 1));
-    announce(`${guest.profile.name} is using the ${unit.name.toLowerCase()}.`);
+    announce(`${guest.profile.name} is using ${unit.type === 'shower' ? '' : 'the '}${unit.name.toLowerCase()}.`);
     playSound(true);
     if (unit.type === 'shower') analytics('assign_guest_to_shower');
     else analytics('assign_guest_to_laundry', { machine: unit.type === 'washer' ? 'wash' : 'dry' });
@@ -287,10 +336,14 @@ function clean(unit) {
 
 function acceptDonations() {
     if (game.time < game.nextDropAt) return;
-    const types = Object.keys(ITEM_TYPES).filter(type => type !== game.event.shortage);
     for (let index = 0; index < 4; index++) {
-        game.supplies.set(`supply-${game.nextSupplyId++}`, types[Math.floor(Math.random() * types.length)]);
+        const types = donationTypes();
+        if (types.length === 0) break;
+        // Items that guests are waiting for arrive first.
+        const needed = types.filter(type => spareStock(type) < 0);
+        game.supplies.set(`supply-${game.nextSupplyId++}`, pick(needed.length ? needed : types));
     }
+    if (game.supplies.size === 0) return;
     game.nextDropAt = game.time + 3000;
     renderSupplies();
     updateStats();
@@ -348,8 +401,9 @@ function fulfillRequest(guest, type) {
 }
 
 function callVolunteers() {
-    if (game.score < VOLUNTEER_COST || game.time < game.volunteersUntil) return;
-    game.score -= VOLUNTEER_COST;
+    if (game.score < volunteerCost() || game.time < game.volunteersUntil) return;
+    game.score -= volunteerCost();
+    game.volunteerCalls++;
     game.volunteersUntil = game.time + 8000;
     for (const unit of game.equipment.filter(unit => unit.state === 'dirty')) {
         startEquipment(unit, 'cleaning', 1000);
@@ -382,14 +436,19 @@ function updateStats() {
         meter.dataset.level = stress > 75 ? 'low' : stress > 40 ? 'medium' : 'high';
     }
     const helpers = game.time < game.volunteersUntil;
-    volunteer.disabled = game.score < VOLUNTEER_COST || helpers;
+    volunteer.disabled = game.score < volunteerCost() || helpers;
     const label = helpers ? 'Volunteers helping' : 'Call volunteers';
     if (volunteer.textContent !== label) {
         volunteer.textContent = label;
         volunteerStill.hidden = helpers;
         volunteerSprite.hidden = !helpers;
     }
-    donate.disabled = game.time < game.nextDropAt;
+    const hint = `Costs ${volunteerCost()} points`;
+    if (byId('volunteer-hint').textContent !== hint) byId('volunteer-hint').textContent = hint;
+    const full = donationTypes().length === 0;
+    donate.disabled = full || game.time < game.nextDropAt;
+    const donateLabel = full ? 'Shelves are full' : 'Accept Donations';
+    if (donate.textContent !== donateLabel) donate.textContent = donateLabel;
 }
 
 function renderEquipment() {
@@ -517,7 +576,7 @@ function renderSupplies() {
         if (!byId(id)) {
             const item = ITEM_TYPES[type];
             dropArea.insertAdjacentHTML('beforeend', `
-                <button type="button" class="supply-item" id="${id}" data-type="${type}" draggable="true">
+                <button type="button" class="supply-item" id="${id}" data-type="${type}" aria-label="${item.name}" draggable="true">
                     ${art(item.art, 42)}<span>${item.name}</span>
                 </button>`);
         }
@@ -616,7 +675,8 @@ function endGame(reason) {
     help.close();
     leaderboard.close();
     byId('final-score').textContent = game.score;
-    byId('game-over-reason').textContent = reason;
+    byId('game-over-reason').textContent = `${reason} You reached day ${game.day} and served ${game.served} ${game.served === 1 ? 'guest' : 'guests'}.`;
+    game.over = true;
     scoreForm.reset();
     scoreForm.hidden = game.score === 0;
     scoreForm.querySelector('button').disabled = false;
@@ -689,14 +749,22 @@ scoreForm.addEventListener('submit', async event => {
 
 byId('start-game-btn').addEventListener('click', startGame);
 byId('restart-game-btn').addEventListener('click', startGame);
-for (const id of ['help-btn', 'landscape-pause']) {
+for (const id of ['help-btn', 'hud-pause']) {
     byId(id).addEventListener('click', () => help.showModal());
 }
-byId('leaderboard-btn').addEventListener('click', () => {
-    leaderboard.showModal();
-    fetchLeaderboard();
-});
+for (const id of ['leaderboard-btn', 'final-leaderboard-btn']) {
+    byId(id).addEventListener('click', () => {
+        leaderboard.showModal();
+        fetchLeaderboard();
+    });
+}
+// Browsers let a second Escape close the dialog, which would strand the player on a finished shift.
+gameOver.addEventListener('close', () => { if (game.over) gameOver.showModal(); });
 gameOver.addEventListener('cancel', event => event.preventDefault());
+// Pause when the player takes a call or switches apps, so the shift doesn't resume without them.
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden && game && !game.over && !help.open && !leaderboard.open) help.showModal();
+});
 document.querySelectorAll('[data-close]').forEach(button => {
     button.addEventListener('click', () => button.closest('dialog').close());
 });

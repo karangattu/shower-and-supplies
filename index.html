@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="description" content="Run a volunteer shift serving showers, laundry, and supplies in a game inspired by Hope’s Corner.">
     <title>Shower &amp; Supplies | Hope’s Corner</title>
     <link rel="icon" type="image/webp" href="assets/hopes-corner.webp">
@@ -66,7 +66,7 @@
                     <article class="instruction-card">
                         <img src="assets/volunteers.webp" alt="" width="88" height="88">
                         <h3>Call volunteers</h3>
-                        <p>Spend 50 points to sort donations, clean stations, and ease stress.</p>
+                        <p>Spend points to sort donations, clean stations, and ease stress. Each call costs more.</p>
                     </article>
                 </div>
             </section>
@@ -81,12 +81,13 @@
                     <p class="eyebrow">Hope’s Corner</p>
                     <h1 id="shift-title" tabindex="-1">Your volunteer shift</h1>
                 </div>
-                <div class="bulletin">
+                <div class="bulletin" id="bulletin">
                     <img id="daily-event-art" alt="" width="51" height="51">
                     <div>
-                        <p class="eyebrow">Daily update</p>
-                        <p id="daily-event-text"></p>
+                        <p class="eyebrow" id="day-label">Day 1 update</p>
+                        <p id="daily-event-text" aria-live="polite"></p>
                     </div>
+                    <p id="game-message" class="game-message" role="status"></p>
                 </div>
             </div>
 
@@ -100,7 +101,7 @@
                         <progress id="stress-bar" value="0" max="100" aria-labelledby="stress-label">0%</progress>
                     </div>
                 </div>
-                <button type="button" class="button button-quiet" id="landscape-pause">Pause</button>
+                <button type="button" class="button button-quiet" id="hud-pause">Pause</button>
                 <nav class="board-navigation" aria-label="Game stations">
                     <button type="button" aria-controls="guest-station" aria-pressed="true">
                         <img src="assets/guest-welcome.webp" alt="" width="26" height="26">
@@ -164,8 +165,6 @@
                     <div id="supply-bins" class="supply-bins-grid"></div>
                 </section>
             </div>
-
-            <p id="game-message" class="game-message" role="status"></p>
         </section>
     </main>
 
@@ -176,6 +175,7 @@
             <li>Use the action on a guest’s card to start their next service. You can also select or drag a guest to a station.</li>
             <li>Clean shower stalls and machines after use. Some guests come straight for supplies. Select the requested items on their cards to hand them out.</li>
             <li>Select a donation, then its matching bin. Sorting a donation earns 15 points.</li>
+            <li>Each day brings a new update. Volunteers cost 25 points more every time you call them.</li>
             <li>Your shift ends when stress reaches 100% or five guests leave after waiting too long.</li>
         </ul>
         <button type="button" class="button button-primary" data-close autofocus>Resume shift</button>
@@ -195,6 +195,7 @@
             <p id="score-feedback" role="status"></p>
         </form>
         <button type="button" class="button button-primary" id="restart-game-btn" autofocus>Play Again</button>
+        <button type="button" class="button button-quiet" id="final-leaderboard-btn">View leaderboard</button>
         <a class="volunteer-link" href="https://www.hopes-corner.org/volunteer" target="_blank" rel="noopener">Volunteer at Hope’s Corner</a>
     </dialog>
 

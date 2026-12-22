@@ -204,6 +204,12 @@ a { color: var(--teal); text-underline-offset: 3px; }
     line-height: 1.32;
 }
 
+.bulletin.new-day { animation: new-day 1.6s ease-out; }
+
+@keyframes new-day {
+    0%, 60% { background: var(--gold); border-color: #a46414; }
+}
+
 .bulletin img { flex: none; }
 .bulletin .eyebrow { color: #6f5529; }
 .shift-hud { margin-bottom: 15px; }
@@ -224,7 +230,7 @@ a { color: var(--teal); text-underline-offset: 3px; }
 .stress-stat { justify-content: center; gap: 5px; }
 .stress-stat > span { display: flex; justify-content: space-between; gap: 3px; }
 .stress-stat strong { color: #fff9ea; }
-.board-navigation, #landscape-pause { display: none; }
+.board-navigation, #hud-pause { display: none; }
 
 progress {
     appearance: none;
@@ -398,7 +404,7 @@ button.guest-identity:hover { background: var(--mint); }
 body:has(dialog[open]) .sprite { animation-play-state: paused; }
 
 @media (prefers-reduced-motion: reduce) {
-    .sprite { animation: none; }
+    .sprite, .bulletin.new-day { animation: none; }
 }
 
 .equipment strong { font-size: .92rem; }
@@ -514,32 +520,154 @@ dialog > .button { margin-top: 10px; width: 100%; }
 #leaderboard-table-container :is(th, td) { border-bottom: 1px solid var(--line); padding: 6px; overflow-wrap: anywhere; }
 #leaderboard-table-container :is(th, td):last-child { text-align: right; }
 
+/* Welcome page on tablets and phones. */
 @media (max-width: 980px) {
     .site-header-inner, .shell { width: calc(100% - 36px); }
     .instruction-card { padding-inline: 13px; }
-    html { scroll-padding-bottom: calc(74px + env(safe-area-inset-bottom)); }
+}
 
-    .shift { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+@media (max-width: 620px) {
+    .site-header-inner, .shell { width: calc(100% - 24px); }
+    .site-header-inner { min-height: 58px; }
+    .brand img { width: 63px; height: 40px; }
+    .brand span { display: none; }
+    #welcome { padding-top: 12px; }
+    .hero { grid-template-columns: 1fr; border-radius: 15px; }
+    .hero-content { padding: 24px 19px; }
+    .poster-title { font-size: clamp(2.55rem, 11vw, 4.3rem); }
+    .hero-description { margin: 13px 0 16px; }
+    .button-start { min-height: 48px; }
+    .hero-art { height: auto; min-height: 0; aspect-ratio: 1.85; object-position: 50% 34%; }
+    .guide { padding-top: 21px; }
+    .instruction-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+    .instruction-card { padding: 10px; }
+    .instruction-card img { width: 58px; height: 58px; }
+    .instruction-card h3 { font-size: .93rem; }
+    .instruction-card p { font-size: .82rem; }
+}
 
-    .shift-hud {
-        position: sticky;
-        top: 0;
-        z-index: 2;
-        padding-top: 6px;
-        background: var(--paper);
+@media (max-height: 500px) and (orientation: landscape) {
+    .site-header-inner, #welcome {
+        width: auto;
+        margin-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+    }
+    .site-header-inner { min-height: 50px; }
+    .brand img { width: 60px; height: 37px; }
+    #welcome { padding-top: 10px; }
+    .hero { grid-template-columns: 1fr 1fr; height: calc(100dvh - 71px); min-height: 225px; border-radius: 15px; }
+    .hero-content { padding: 10px 22px; }
+    .hero .eyebrow { margin-bottom: 6px; }
+    .poster-title { font-size: clamp(2rem, 6vw, 3.1rem); }
+    .hero-description { max-width: 40ch; margin: 8px 0 12px; font-size: .88rem; line-height: 1.4; }
+    .button-start { min-height: 46px; }
+    .hero-art { height: 100%; min-height: 0; aspect-ratio: auto; }
+
+    dialog { width: min(620px, 100% - 24px); padding: 14px 18px; }
+    .dialog-art { display: none; }
+    dialog h2 { font-size: 1.5rem; margin-bottom: 5px; }
+    .help-list { margin: 6px 0; font-size: .84rem; line-height: 1.35; }
+    .help-list li + li { margin-top: 3px; }
+    #game-over-modal, #leaderboard-modal { font-size: .9rem; }
+    #leaderboard-table-container :is(th, td) { padding-block: 3px; }
+    #score-form { margin-top: 6px; padding: 6px 0 0; }
+    #game-over-modal > .button { width: calc(50% - 4px); }
+    .volunteer-link { margin-top: 7px; }
+}
+
+/* During a shift, tablets and phones get a full-screen board. The page never scrolls. */
+@media (max-width: 980px), (max-height: 500px) {
+    body:has(#shift:not([hidden])) { position: fixed; inset: 0; overflow: hidden; overscroll-behavior: none; }
+    body:has(#shift:not([hidden])) .site-header { display: none; }
+
+    .shift {
+        width: 100%;
+        height: 100dvh;
+        display: grid;
+        grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) auto;
+        gap: 8px;
+        padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+            max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
     }
 
-    .game-container { grid-template-columns: minmax(0, 1fr); scroll-margin-top: 76px; }
+    .shift button { touch-action: manipulation; }
+    .shift-heading, .shift-hud { display: contents; }
+
+    /* The heading stays available to screen readers. */
+    .shift-heading > :first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+    .scoreboard { grid-area: 1 / 1; padding: 6px 2px; align-items: center; }
+    .stat { padding-inline: 10px; }
+    .stat > span { font-size: .72rem; line-height: 1.3; }
+    .stat > strong { font-size: 1.16rem; }
+    #hud-pause { grid-area: 1 / 2; display: inline-flex; padding-inline: 12px; background: var(--surface); font-size: .86rem; }
+
+    .bulletin { position: relative; grid-area: 2 / 1 / auto / -1; min-height: 46px; padding: 3px 9px; font-size: .84rem; line-height: 1.25; }
+    .bulletin img { width: 38px; height: 38px; }
+    .bulletin .eyebrow { font-size: .62rem; }
+
+    /* Messages cover the daily update instead of the buttons the player is tapping. */
+    .game-message {
+        position: absolute;
+        inset: -1px;
+        transform: none;
+        width: auto;
+        max-width: none;
+        display: grid;
+        place-items: center;
+        padding: 3px 10px;
+        border-radius: 13px;
+        box-shadow: none;
+        line-height: 1.25;
+    }
+    .game-message:empty { display: none; }
+
+    .game-container { grid-area: 3 / 1 / auto / -1; gap: 8px; min-height: 0; align-items: stretch; }
+    .game-container > * { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+    .station { padding: 9px; border-radius: 13px; }
+    .station-heading { min-height: 0; margin-bottom: 7px; }
+    .station-heading img { width: 36px; height: 36px; }
+    .station-heading h2 { font-size: 1.2rem; }
+    .station-heading p { display: none; }
+    .services { align-content: start; }
+}
+
+/* Side-by-side columns are narrow on tablets and phones, so guest cards stack. */
+@media (max-width: 980px) and (orientation: landscape), (min-width: 621px) and (max-width: 980px) {
+    .guest-card { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+    .guest-action { grid-auto-flow: column; }
+    .request-list { justify-content: stretch; flex-wrap: nowrap; }
+    .requested-item { flex: 1; min-width: 0; max-width: none; }
+}
+
+/* Phone held upright: one station at a time, with thumb-reach tabs. */
+@media (max-width: 620px) and (orientation: portrait) {
+    .shift { grid-template-rows: auto auto minmax(0, 1fr) auto; padding-bottom: 0; }
+    .scoreboard { grid-template-columns: auto auto auto minmax(68px, 1fr); }
+    .stat { padding-inline: 7px; white-space: nowrap; }
+    .game-container { grid-template-columns: minmax(0, 1fr); }
     .game-container > :not(.active-panel) { display: none; }
-    #supply-bins { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+
+    /* The selected tab already names the station. */
+    :is(#guest-station, #supply-station) .station-heading {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+    }
+
+    .equipment { min-height: 112px; }
+
+    #help-modal { padding: 18px; }
+    #help-modal .dialog-art { display: none; }
+    .help-list { font-size: .9rem; line-height: 1.4; }
 
     .board-navigation {
-        position: fixed;
-        inset: auto 0 0;
+        grid-area: 4 / 1 / auto / -1;
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 6px;
-        padding: 6px 12px max(6px, env(safe-area-inset-bottom));
+        margin-inline: -10px;
+        padding: 6px 10px max(6px, env(safe-area-inset-bottom));
         border-top: 1px solid var(--line);
         background: var(--surface);
         box-shadow: 0 -4px 16px #26352914;
@@ -562,60 +690,159 @@ dialog > .button { margin-top: 10px; width: 100%; }
 
     .board-navigation button[aria-pressed="true"] { background: var(--mint); border-color: #9bb8aa; }
     .station-badge { border-radius: 8px; padding: 0 5px; background: var(--teal); color: white; font-size: .72rem; }
-    .shift button { touch-action: manipulation; }
-    .game-message { bottom: calc(72px + env(safe-area-inset-bottom)); }
-    .station { scroll-margin-top: 76px; }
 }
 
-@media (max-width: 620px) {
-    .site-header-inner, .shell { width: calc(100% - 24px); }
-    .site-header-inner { min-height: 58px; }
-    body:has(#shift:not([hidden])) .site-header { position: sticky; top: 0; z-index: 4; }
-    .brand img { width: 63px; height: 40px; }
-    .brand span { display: none; }
-    .header-actions { gap: 5px; }
-    .header-actions button { font-size: .82rem; padding-inline: 8px; }
-    .header-actions img { width: 21px; height: 21px; }
-    #welcome { padding-top: 12px; }
-    .hero { grid-template-columns: 1fr; border-radius: 15px; }
-    .hero-content { padding: 24px 19px; }
-    .poster-title { font-size: clamp(2.55rem, 11vw, 4.3rem); }
-    .hero-description { margin: 13px 0 16px; }
-    .button-start { min-height: 48px; }
-    .hero-art { height: auto; min-height: 0; aspect-ratio: 1.85; object-position: 50% 34%; }
-    .guide { padding-top: 21px; }
-    .instruction-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
-    .instruction-card { padding: 10px; }
-    .instruction-card img { width: 58px; height: 58px; }
-    .instruction-card h3 { font-size: .93rem; }
-    .instruction-card p { font-size: .82rem; }
+/* Phone held sideways: every station visible at once. */
+@media (max-height: 500px) and (orientation: landscape) {
+    /* A fixed first row: iOS Safari makes an auto row far too tall here. */
+    .shift { grid-template: 46px minmax(0, 1fr) / minmax(0, 1.25fr) minmax(0, 1fr) auto; gap: 6px; padding-top: max(6px, env(safe-area-inset-top)); }
+    .scoreboard { padding: 3px 0; border-radius: 10px; }
+    .stat { padding-inline: 8px; gap: 0; }
+    .stat > span { font-size: .67rem; white-space: nowrap; }
+    .stat > strong { font-size: 1rem; }
+    .stress-stat { gap: 4px; }
+    .bulletin { grid-area: 1 / 2; min-height: 44px; padding: 2px 7px; gap: 6px; border-radius: 10px; font-size: .7rem; line-height: 1.18; }
+    .bulletin img { width: 28px; height: 28px; }
+    .bulletin .eyebrow { font-size: .56rem; letter-spacing: .08em; }
+    .game-message { border-radius: 10px; font-size: .74rem; }
+    #hud-pause { grid-area: 1 / 3; padding-inline: 10px; font-size: .8rem; }
 
-    .shift { padding-top: 13px; }
-    .shift-heading { grid-template-columns: minmax(0, 1fr); gap: 9px; margin-bottom: 5px; }
-    .shift-heading .eyebrow { display: none; }
-    .shift-heading .bulletin .eyebrow { display: block; }
-    .shift h1 { font-size: clamp(1.8rem, 8vw, 2.45rem); }
-    .bulletin { min-height: 52px; padding: 4px 7px; }
-    .bulletin img { width: 43px; height: 43px; }
-    .shift-hud { top: 59px; margin-bottom: 6px; }
-    .scoreboard { padding: 7px 2px; }
-    .stat { padding-inline: 6px; }
-    .stat > span { font-size: .72rem; }
-    .stat > strong { font-size: 1.16rem; }
-    .station, .game-container { scroll-margin-top: 125px; }
-    #supply-bins { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .game-container { grid-area: 2 / 1 / auto / -1; gap: 6px; }
+    .station { padding: 6px; border-radius: 10px; }
+    .station-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .guest-queue, .services { gap: 6px; }
+    .empty-message { padding: 6px; font-size: .76rem; }
+
+    .guest-card { grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 3px 5px; padding: 4px; }
+    .guest-identity { gap: 5px; }
+    .guest-identity img { width: 32px; height: 32px; }
+    .guest-identity strong { font-size: .82rem; }
+    .guest-identity small { display: none; }
+    .guest-action { padding-inline: 6px; font-size: .72rem; }
+    .guest-action, .requested-item { max-width: 96px; }
+    .requested-item { flex: none; width: 48px; padding: 2px; font-size: .6rem; }
+    .requested-item img { width: 24px; height: 24px; }
+    .patience-meter { height: 5px; }
+
+    .equipment-grid { gap: 6px; }
+    .equipment { min-height: 78px; padding: 3px 2px 11px; }
+    .equipment img, .equipment .sprite { width: 40px; height: 40px; }
+    .equipment strong { font-size: .8rem; }
+    .equipment-status { margin-top: 1px; font-size: .7rem; }
+    .volunteer-card { padding: 5px 6px; }
+    .volunteer-card > img, .volunteer-card .sprite { width: 38px; height: 38px; }
+    .volunteer-card .button { padding: 5px 9px; font-size: .78rem; }
+    .volunteer-card p { margin-top: 1px; font-size: .68rem; }
+
+    #accept-supply-drop { padding-block: 4px; font-size: .84rem; }
+    .stock-heading { display: none; }
+    .supply-drop, .supply-bins-grid { gap: 4px; }
+    .supply-drop:not(:empty) { margin-top: 5px; }
+    .supply-bins-grid { margin-top: 6px; }
+    .supply-item, .supply-bin { min-height: 48px; padding: 2px 1px; }
+    .supply-item img, .supply-bin img { width: 28px; height: 28px; }
+    .supply-item span { display: none; }
+    .supply-bin { position: relative; }
+    .supply-bin span { font-size: .56rem; line-height: 1.05; }
+    .supply-bin strong { position: absolute; top: 2px; right: 3px; margin: 0; font-size: .74rem; }
 }
 
-@media (max-width: 980px) and (max-height: 460px) and (orientation: landscape) {
-    body:has(#shift:not([hidden])) .site-header { position: static; }
-    .station, .game-container { scroll-margin-top: 76px; }
-    .services { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .volunteer-card { grid-column: 1 / -1; }
+/* Smallest phones, such as an iPhone SE. */
+@media (max-width: 359px) and (orientation: portrait) {
+    .shift { gap: 6px; }
+    .stat { padding-inline: 5px; }
+    .stat > span { font-size: .66rem; }
+    .stat > strong { font-size: 1.05rem; }
+    #hud-pause { padding-inline: 8px; font-size: .8rem; }
+    .bulletin { font-size: .78rem; }
+    .services { gap: 6px; }
+    .services .station { padding: 7px; }
+    .services .station-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .guest-identity small { display: none; }
+    .supply-item, .supply-bin { min-height: 58px; }
+    .supply-item img, .supply-bin img { width: 34px; height: 34px; }
+    .supply-item span, .supply-bin span { font-size: .64rem; }
+    .stress-stat > span { font-size: .62rem; }
+    .help-list { font-size: .82rem; line-height: 1.3; }
+}
 
-    .shift-hud { display: flex; align-items: center; gap: 8px; }
-    .scoreboard { flex: 1; }
-    #help-btn { display: none; }
-    #landscape-pause { display: inline-flex; background: var(--surface); }
+@media (max-height: 350px) and (orientation: landscape) {
+    .equipment { min-height: 74px; }
+    .equipment img, .equipment .sprite { width: 34px; height: 34px; }
+    .volunteer-card { padding: 3px 5px; }
+    .volunteer-card > img, .volunteer-card .sprite { display: none; }
+    .volunteer-card > div { display: flex; align-items: center; gap: 6px; }
+    .volunteer-card p { margin: 0; line-height: 1.2; }
+}
 
-    .board-navigation button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; }
+@media (max-width: 700px) and (max-height: 500px) and (orientation: landscape) {
+    .bulletin div p { display: inline; font-size: .65rem; }
+    .guest-identity strong { overflow: hidden; text-overflow: ellipsis; }
+    .guest-identity span { min-width: 0; }
+    .guest-identity img { width: 28px; height: 28px; }
+    .guest-action { max-width: 74px; padding-inline: 3px; font-size: .67rem; }
+    .requested-item { width: 44px; }
+    .requested-item span, .supply-bin span { display: none; }
+}
+
+@media (min-width: 621px) and (max-width: 980px) and (min-height: 501px) {
+    .supply-item span, .supply-bin span { font-size: .62rem; }
+}
+
+/* Sideways iPhones lose up to half the screen height to Safari's toolbars. */
+@media (max-height: 290px) and (orientation: landscape) {
+    .hero { min-height: 0; height: calc(100dvh - 65px); }
+    #welcome { padding-top: 7px; }
+    .hero-content { padding-block: 6px; }
+    .hero .eyebrow { display: none; }
+    .poster-title { font-size: 1.7rem; }
+    .poster-title span { display: inline; }
+    .hero-description { margin: 6px 0 8px; font-size: .8rem; line-height: 1.3; }
+
+    dialog { max-height: calc(100dvh - 8px); padding: 8px 16px; }
+    dialog h2 { font-size: 1.25rem; margin-bottom: 2px; }
+    dialog > .button { margin-top: 6px; min-height: 40px; }
+    .help-list { columns: 2; column-gap: 26px; margin: 2px 0; font-size: .74rem; line-height: 1.25; }
+    .help-list li { break-inside: avoid; }
+    #game-over-modal { line-height: 1.3; font-size: .82rem; }
+    .final-score { margin-top: 2px; }
+    .final-score strong { font-size: 1.3rem; }
+    #score-form { margin-top: 3px; padding-top: 3px; }
+    #score-form label { margin-bottom: 1px; font-size: .78rem; }
+    #score-feedback { margin-top: 1px; }
+
+    .shift { grid-template-rows: 40px minmax(0, 1fr); gap: 4px; padding-block: 4px; }
+    .scoreboard { padding: 1px 0; }
+    .bulletin, #hud-pause { min-height: 0; }
+    .bulletin div p { display: inline; font-size: .66rem; }
+    .bulletin img { width: 24px; height: 24px; }
+
+    .game-container, .services, .guest-queue, .equipment-grid { gap: 4px; }
+    .station { padding: 3px; }
+    .guest-card { padding: 2px 4px 3px; }
+    .guest-identity, .guest-action, .requested-item { min-height: 40px; }
+
+    .equipment {
+        display: grid;
+        grid-template-columns: 30px auto;
+        align-content: center;
+        justify-content: center;
+        column-gap: 5px;
+        min-height: 50px;
+        padding: 2px 2px 7px;
+        text-align: left;
+    }
+    .equipment img, .equipment .sprite { grid-row: 1 / 3; width: 30px; height: 30px; }
+    .equipment strong { align-self: end; font-size: .74rem; }
+    .equipment-status { margin: 0; font-size: .64rem; }
+    .equipment progress { bottom: 2px; }
+    .volunteer-card { padding: 2px 5px; }
+    .volunteer-card .button { min-height: 40px; }
+
+    #accept-supply-drop { min-height: 38px; }
+    #donation-empty { display: none; }
+    .supply-drop, .supply-bins-grid { gap: 3px; }
+    .supply-drop:not(:empty), .supply-bins-grid { margin-top: 3px; }
+    .supply-item, .supply-bin { min-height: 38px; }
+    .supply-bin span { display: none; }
 }

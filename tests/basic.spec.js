@@ -76,12 +76,12 @@ test('plays a shower, cleans the stall, and fills a request on a laptop', async 
 test('serves a supplies-only guest and a guest with a specific request', async ({ page }) => {
     await openGame(page);
     await startGame(page);
-    await page.clock.runFor(4600);
+    await page.clock.runFor(5200);
 
     const rosa = page.locator('#guest-2');
     await expect(rosa).toContainText('Rosa');
     await rosa.getByRole('button', { name: 'Start shower' }).click();
-    await page.clock.runFor(4600);
+    await page.clock.runFor(5200);
 
     const dante = page.locator('#guest-3');
     await expect(dante).toContainText('Dante');
@@ -242,18 +242,132 @@ test.describe('Touch gameplay', () => {
         await page.getByRole('button', { name: 'Accept Donations' }).tap();
 
         await page.setViewportSize({ width: 844, height: 390 });
-        await expect(page.locator('#supply-station')).toBeVisible();
         await expect(page.locator('#supply-1')).toBeVisible();
-        await expect(page.locator('#guest-station')).toBeHidden();
+        await expect(navigation).toBeHidden();
+        for (const id of ['guest-1', 'shower-0', 'washer', 'volunteer-callout-btn', 'supply-bins']) {
+            await expect(page.locator('#' + id)).toBeInViewport({ ratio: 1 });
+        }
         await page.getByRole('button', { name: 'Pause' }).tap();
         await expect(page.getByRole('dialog', { name: 'Shift paused' })).toBeVisible();
         await page.getByRole('button', { name: 'Resume shift' }).tap();
-        await navigation.getByRole('button', { name: /^Services/ }).tap();
-        await expect(page.locator('#supply-station')).toBeHidden();
-        await expect(page.locator('#shower-station')).toBeVisible();
-        await expect(page.locator('#laundry-station')).toBeVisible();
-        await navigation.getByRole('button', { name: /^Guests/ }).tap();
-        await expect(page.locator('#guest-1')).toBeVisible();
+        await page.locator('#guest-1 .guest').tap();
+        await page.locator('#shower-0').tap();
+        await expect(page.locator('#shower-0')).toContainText('Showering');
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await expect(navigation).toBeVisible();
+        await expect(page.locator('#shower-0')).toContainText('Showering');
         await expectNoHorizontalOverflow(page);
+    });
+
+    for (const [width, height] of [[320, 568], [390, 664], [430, 932], [568, 320], [667, 375], [724, 231], [750, 331], [932, 430]]) {
+        test(`fits the shift on a ${width}x${height} phone without page scrolling`, async ({ page }) => {
+            await page.setViewportSize({ width, height });
+            await openGame(page);
+            await expect(page.getByRole('button', { name: 'Begin Your Day' })).toBeInViewport({ ratio: 1 });
+            await startGame(page);
+            const overflow = await page.evaluate(() => {
+                const { scrollWidth, scrollHeight } = document.documentElement;
+                return [scrollWidth - innerWidth, scrollHeight - innerHeight];
+            });
+            expect(Math.max(...overflow)).toBeLessThanOrEqual(1);
+            await expect(page.getByRole('button', { name: 'Pause' })).toBeInViewport({ ratio: 1 });
+            await expect(page.locator('#guest-1')).toBeInViewport({ ratio: 1 });
+            if (height > width) {
+                await page.getByRole('button', { name: /^Services/ }).tap();
+                await expect(page.locator('#volunteer-callout-btn')).toBeInViewport({ ratio: 1 });
+                await page.getByRole('button', { name: /^Supplies/ }).tap();
+            } else {
+                await expect(page.locator('#volunteer-callout-btn')).toBeInViewport({ ratio: 1 });
+            }
+            await page.getByRole('button', { name: 'Accept Donations' }).tap();
+            await expect(page.locator('.supply-bin').last()).toBeInViewport({ ratio: 1 });
+            await page.getByRole('button', { name: 'Pause' }).tap();
+            await expect(page.getByRole('button', { name: 'Resume shift' })).toBeInViewport({ ratio: 1 });
+        });
+    }
+});
+
+test.describe('Rules and difficulty', () => {
+    test.beforeEach(async ({ page }) => {
+        await openGame(page);
+        await startGame(page);
+    });
+
+    test('keeps getting harder at every level', async ({ page }) => {
+        const levels = await page.evaluate(() => Array.from({ length: 40 }, (_, level) => {
+            game.served = level * 7;
+            const guest = {};
+            resetWait(guest);
+            return { wait: guest.waitMax, arrival: ramp(0.3) };
+        }));
+        for (let level = 1; level < levels.length; level++) {
+            expect(levels[level].wait).toBeLessThan(levels[level - 1].wait);
+            expect(levels[level].arrival).toBeLessThan(levels[level - 1].arrival);
+        }
+    });
+
+    test('starts a new day with a different update', async ({ page }) => {
+        const first = await page.locator('#daily-event-text').textContent();
+        await page.evaluate(() => { game.time = game.dayEndsAt; });
+        await page.clock.runFor(200);
+        await expect(page.locator('#day-label')).toHaveText('Day 2 update');
+        await expect(page.locator('#daily-event-text')).not.toHaveText(first);
+    });
+
+    test('never asks for an item that a delayed delivery makes impossible', async ({ page }) => {
+        const result = await page.evaluate(() => {
+            const shortage = DAILY_EVENTS.find(event => event.shortage);
+            const teresa = GUEST_PROFILES.find(profile => profile.name === 'Teresa');
+            game.event = shortage;
+            const asks = [];
+            for (let index = 0; index < 3; index++) {
+                const guest = { id: `test-${index}`, profile: teresa };
+                requestSupplies(guest);
+                game.guests.set(guest.id, guest);
+                asks.push(guest.requests.has('sleepingBags'));
+            }
+            // An unmet request must also keep a shortage from starting.
+            game.event = DAILY_EVENTS[0];
+            game.inventory.sleepingBags = 0;
+            Math.random = () => DAILY_EVENTS.indexOf(shortage) / (DAILY_EVENTS.length - 1) - 0.01;
+            startDay(2);
+            return { asks, shortageStarted: game.event === shortage };
+        });
+        expect(result).toEqual({ asks: [true, false, false], shortageStarted: false });
+    });
+
+    test('stops donations when shelves are full and sends needed items first', async ({ page }) => {
+        const first = await page.evaluate(() => {
+            for (const type in game.inventory) game.inventory[type] = 5;
+            game.inventory.razor = 0;
+            game.guests.set('needs-razor', { id: 'needs-razor', state: 'in-service', requests: new Set(['razor']) });
+            acceptDonations();
+            return game.supplies.values().next().value;
+        });
+        expect(first).toBe('razor');
+        await page.evaluate(() => {
+            game.guests.delete('needs-razor');
+            game.inventory.razor = 5;
+            updateStats();
+        });
+        await expect(page.getByRole('button', { name: 'Shelves are full' })).toBeDisabled();
+    });
+
+    test('charges more for each volunteer call', async ({ page }) => {
+        await page.evaluate(() => { game.score = 130; callVolunteers(); });
+        await expect(page.locator('#score')).toHaveText('80');
+        await expect(page.locator('#volunteer-hint')).toHaveText('Costs 75 points');
+        await page.clock.runFor(8200);
+        await page.getByRole('button', { name: 'Call volunteers' }).click();
+        await expect(page.locator('#score')).toHaveText('5');
+    });
+
+    test('pauses when the player switches apps', async ({ page }) => {
+        await page.evaluate(() => {
+            Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await expect(page.getByRole('dialog', { name: 'Shift paused' })).toBeVisible();
     });
 });
