@@ -118,7 +118,8 @@ test('pauses cycle and patience timers while help or scores are open', async ({ 
         expect(request.headers().apikey).toMatch(/^sb_publishable_/);
         expect(query.get('select')).toBe('player_name,score');
         expect(query.get('order')).toBe('score.desc,created_at.asc,id.asc');
-        expect(query.get('limit')).toBe('5');
+        expect(query.get('limit')).toBe('1000');
+        expect(query.get('offset')).toBe('0');
         return route.fulfill({ json: [{ player_name: 'Alex', score: 350 }] });
     });
     await openGame(page, 0.15);
@@ -154,6 +155,51 @@ test('pauses cycle and patience timers while help or scores are open', async ({ 
     await expect(page.locator('#washer')).toContainText('Available');
     await expect(page.locator('#dryer')).toContainText('Available');
     await expect(page.locator('#score')).toHaveText('50');
+});
+
+test('shows only each player\'s highest score on the leaderboard so others can appear', async ({ page }) => {
+    await page.route(leaderboardRequest, route => {
+        const offset = Number(new URL(route.request().url()).searchParams.get('offset'));
+        const json = offset === 0
+            ? [
+                { player_name: 'Alex', score: 900 },
+                { player_name: 'Alex', score: 850 },
+                { player_name: 'alex', score: 800 },
+                { player_name: 'Sam', score: 600 },
+                { player_name: 'Sam', score: 500 },
+                { player_name: 'Jo', score: 400 },
+                { player_name: 'Mina', score: 300 },
+                { player_name: 'Leo', score: 200 },
+                { player_name: 'Kai', score: 100 }
+            ]
+            : [];
+        return route.fulfill({ json });
+    });
+    await openGame(page);
+    await page.getByRole('button', { name: 'Leaderboard' }).click();
+
+    const rows = page.locator('#leaderboard-table-container tbody tr');
+    await expect(rows).toHaveCount(5);
+    expect(await rows.locator('td').allTextContents()).toEqual([
+        'Alex', '900', 'Sam', '600', 'Jo', '400', 'Mina', '300', 'Leo', '200'
+    ]);
+});
+
+test('keeps looking past full pages of repeat names for other players', async ({ page }) => {
+    await page.route(leaderboardRequest, route => {
+        const offset = Number(new URL(route.request().url()).searchParams.get('offset'));
+        const json = offset === 0
+            ? Array.from({ length: 1000 }, (_, index) => ({ player_name: 'Karan', score: 2000 - index }))
+            : [{ player_name: 'Sam', score: 50 }, { player_name: 'Sam', score: 40 }, { player_name: 'Jo', score: 30 }];
+        return route.fulfill({ json });
+    });
+    await openGame(page);
+    await page.getByRole('button', { name: 'Leaderboard' }).click();
+
+    await expect(page.locator('#leaderboard-table-container tbody tr')).toHaveCount(3);
+    expect(await page.locator('#leaderboard-table-container td').allTextContents()).toEqual([
+        'Karan', '2000', 'Sam', '50', 'Jo', '30'
+    ]);
 });
 
 test('retries a voluntary score submission without duplicating it and starts a fresh shift', async ({ page }) => {

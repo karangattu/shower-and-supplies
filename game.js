@@ -40,6 +40,8 @@ const SERVICE_INFO = {
 const MAX_GUESTS_LEFT = 5;
 const DAY_LENGTH = 45000;
 const SHELF_LIMIT = 5;
+const LEADERBOARD_LIMIT = 5;
+const SCORE_PAGE_SIZE = 1000;
 const VOLUNTEER_BASE_COST = 50;
 const VOLUNTEER_COST_STEP = 25;
 const SUPABASE_URL = 'https://ovwktjjeoowlktdfbuuu.supabase.co';
@@ -685,16 +687,32 @@ function endGame(reason) {
     analytics('game_over', { reason });
 }
 
-async function fetchLeaderboard() {
-    const container = byId('leaderboard-table-container');
-    container.textContent = 'Loading scores…';
-    try {
-        const response = await fetch(`${LEADERBOARD_URL}?select=player_name,score&order=score.desc,created_at.asc,id.asc&limit=5`, {
+// Rows come back best score first, so the first row seen for a name is their highest score.
+async function fetchTopScores() {
+    const bestByName = new Map();
+    for (let offset = 0; bestByName.size < LEADERBOARD_LIMIT; offset += SCORE_PAGE_SIZE) {
+        const query = `select=player_name,score&order=score.desc,created_at.asc,id.asc&limit=${SCORE_PAGE_SIZE}&offset=${offset}`;
+        const response = await fetch(`${LEADERBOARD_URL}?${query}`, {
             headers: { apikey: SUPABASE_PUBLISHABLE_KEY }
         });
         if (!response.ok) throw new Error('Leaderboard request failed');
         const scores = await response.json();
         if (!Array.isArray(scores)) throw new Error('Unexpected leaderboard data');
+        for (const entry of scores) {
+            const name = entry.player_name || 'Anonymous';
+            const key = name.toLowerCase();
+            if (!bestByName.has(key)) bestByName.set(key, { player_name: name, score: entry.score });
+        }
+        if (scores.length < SCORE_PAGE_SIZE) break;
+    }
+    return [...bestByName.values()].slice(0, LEADERBOARD_LIMIT);
+}
+
+async function fetchLeaderboard() {
+    const container = byId('leaderboard-table-container');
+    container.textContent = 'Loading scores…';
+    try {
+        const scores = await fetchTopScores();
         if (scores.length === 0) {
             container.textContent = 'No scores yet.';
             return;
@@ -704,7 +722,7 @@ async function fetchLeaderboard() {
         const body = table.createTBody();
         for (const entry of scores) {
             const row = body.insertRow();
-            row.insertCell().textContent = entry.player_name || 'Anonymous';
+            row.insertCell().textContent = entry.player_name;
             row.insertCell().textContent = Number.parseInt(entry.score, 10) || 0;
         }
         container.replaceChildren(table);
