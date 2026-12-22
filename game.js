@@ -81,12 +81,82 @@ function announce(message) {
     messageTimer = setTimeout(() => { status.textContent = ''; }, 3200);
 }
 
-function playSound(success) {
-    if (navigator.vibrate) navigator.vibrate(success ? 15 : [25, 30, 25]);
-    const preview = success ? '654/654321_12315704' : '672/672085_14040168';
-    const audio = new Audio(`https://cdn.freesound.org/previews/${preview}-lq.mp3`);
-    audio.volume = 0.2;
+const SOUND_EFFECTS = {
+    shower: { volume: 0.6, throttle: 150 },
+    washer: { volume: 0.6, throttle: 150 },
+    dryer: { volume: 0.6, throttle: 150 },
+    spray: { volume: 0.6, throttle: 120 },
+    'clean-done': { volume: 0.5, throttle: 250 },
+    'cycle-done': { volume: 0.65, throttle: 250 },
+    arrive: { volume: 0.45, throttle: 1500 },
+    unhappy: { volume: 0.65, throttle: 2500 },
+    'guest-left': { volume: 0.8, throttle: 250 },
+    'game-over': { volume: 0.8, throttle: 500 },
+    'item-given': { volume: 0.55, throttle: 80, jitter: true },
+    'guest-served': { volume: 0.7, throttle: 150 },
+    donations: { volume: 0.6, throttle: 150 },
+    'sort-ok': { volume: 0.55, throttle: 80, jitter: true },
+    error: { volume: 0.6, throttle: 150 },
+    volunteers: { volume: 0.7, throttle: 300 },
+    'new-day': { volume: 0.55, throttle: 1000 },
+    chime: { volume: 0.6, throttle: 150 }
+};
+const SOUND_STORAGE_KEY = 'shower-supplies-sound';
+const soundPools = new Map();
+const soundLastPlayed = new Map();
+let soundMuted = false;
+try { soundMuted = localStorage.getItem(SOUND_STORAGE_KEY) === 'off'; } catch {}
+
+function getSoundPool(name) {
+    if (!soundPools.has(name)) {
+        const pool = Array.from({ length: 3 }, () => {
+            const audio = new Audio(`assets/sounds/${name}.mp3`);
+            audio.preload = 'auto';
+            return audio;
+        });
+        soundPools.set(name, { pool, index: 0 });
+    }
+    return soundPools.get(name);
+}
+
+function stopAllSounds() {
+    for (const { pool } of soundPools.values()) {
+        for (const audio of pool) audio.pause();
+    }
+}
+
+function playSound(name, vibrate = 0) {
+    if (vibrate && navigator.vibrate) navigator.vibrate(vibrate);
+    const effect = SOUND_EFFECTS[name];
+    if (soundMuted || !effect) return;
+    const now = performance.now();
+    if (now - (soundLastPlayed.get(name) ?? -Infinity) < effect.throttle) return;
+    soundLastPlayed.set(name, now);
+
+    const entry = getSoundPool(name);
+    const audio = entry.pool.find(item => item.paused || item.ended) ?? entry.pool[entry.index++ % entry.pool.length];
+    try { audio.currentTime = 0; } catch {}
+    audio.volume = effect.volume;
+    audio.playbackRate = effect.jitter ? 0.94 + Math.random() * 0.12 : 1;
     audio.play().catch(() => {});
+}
+
+function updateSoundButtons() {
+    for (const button of document.querySelectorAll('.sound-toggle')) {
+        const label = soundMuted ? 'Sound off' : 'Sound on';
+        button.setAttribute('aria-pressed', String(!soundMuted));
+        button.setAttribute('aria-label', label);
+        button.title = soundMuted ? 'Turn sound on (M)' : 'Mute sound (M)';
+        button.querySelector('.sound-label').textContent = label;
+    }
+}
+
+function toggleSound() {
+    soundMuted = !soundMuted;
+    try { localStorage.setItem(SOUND_STORAGE_KEY, soundMuted ? 'off' : 'on'); } catch {}
+    if (soundMuted) stopAllSounds();
+    updateSoundButtons();
+    if (!soundMuted) playSound('chime');
 }
 
 function difficulty() {
@@ -130,6 +200,7 @@ function startDay(day) {
     byId('day-label').textContent = `Day ${day} update`;
     byId('daily-event-text').textContent = game.event.text;
     byId('daily-event-art').src = `assets/${game.event.art}.webp`;
+    if (day > 1) playSound('new-day');
     const bulletin = byId('bulletin');
     bulletin.classList.remove('new-day');
     void bulletin.offsetWidth; // Restarts the highlight animation.
@@ -190,6 +261,8 @@ function startGame() {
         lastTick = now;
         if (!help.open && !leaderboard.open && !document.hidden) tick(elapsed);
     }, 100);
+    stopAllSounds();
+    playSound('chime');
     analytics('game_start');
 }
 
@@ -211,6 +284,8 @@ function tick(elapsed) {
             if (game.selectedGuest === guest.id) game.selectedGuest = null;
             game.guestsLeft++;
             game.stress += 15;
+            playSound('guest-left', [25, 30, 25]);
+            announce(`${guest.profile.name} left after waiting too long.`);
             analytics('guest_upset');
             renderGuests();
             updateEquipmentTargets();
@@ -218,6 +293,10 @@ function tick(elapsed) {
             const meter = byId(guest.id).querySelector('progress');
             meter.value = guest.waitLeft / guest.waitMax * 100;
             meter.dataset.level = meter.value < 40 ? 'low' : meter.value < 75 ? 'medium' : 'high';
+            if (meter.value < 40 && !guest.warned) {
+                guest.warned = true;
+                playSound('unhappy');
+            }
         }
     }
 
@@ -264,6 +343,7 @@ function spawnGuest() {
     const arrival = (4300 + 1700 * Math.random()) * ramp(0.3);
     game.nextGuestAt = game.time + arrival / (game.event.arrivalSpeed ?? 1);
     renderGuests();
+    playSound('arrive');
 }
 
 function requestSupplies(guest) {
@@ -282,6 +362,7 @@ function requestSupplies(guest) {
 function resetWait(guest) {
     guest.waitMax = 30000 * ramp(0.5) * (game.event.patience ?? 1);
     guest.waitLeft = guest.waitMax;
+    guest.warned = false;
 }
 
 function startService(guestId, unit) {
@@ -294,7 +375,7 @@ function startService(guestId, unit) {
     const speed = unit.type === 'shower' ? game.event.showerSpeed : game.event.laundrySpeed;
     startEquipment(unit, 'occupied', base * (1 + 0.06 * difficulty()) / (speed ?? 1));
     announce(`${guest.profile.name} is using ${unit.type === 'shower' ? '' : 'the '}${unit.name.toLowerCase()}.`);
-    playSound(true);
+    playSound(unit.type, 10);
     if (unit.type === 'shower') analytics('assign_guest_to_shower');
     else analytics('assign_guest_to_laundry', { machine: unit.type === 'washer' ? 'wash' : 'dry' });
 }
@@ -312,6 +393,7 @@ function finishEquipment(unit) {
     unit.endsAt = 0;
     if (unit.state === 'cleaning') {
         unit.state = 'available';
+        playSound('clean-done');
     } else {
         const guest = game.guests.get(unit.guestId);
         unit.guestId = null;
@@ -323,6 +405,7 @@ function finishEquipment(unit) {
             requestSupplies(guest);
             game.score += unit.type === 'shower' ? 50 : 75;
         }
+        playSound('cycle-done');
     }
     renderUnit(unit);
     renderGuests();
@@ -333,6 +416,7 @@ function finishEquipment(unit) {
 function clean(unit) {
     const base = 6000 * (1 + 0.06 * difficulty()) / (game.event.cleaningSpeed ?? 1);
     startEquipment(unit, 'cleaning', base * (game.time < game.volunteersUntil ? 0.3 : 1));
+    playSound('spray', 10);
     analytics(unit.type === 'shower' ? 'clean_shower' : 'clean_laundry');
 }
 
@@ -347,6 +431,7 @@ function acceptDonations() {
     }
     if (game.supplies.size === 0) return;
     game.nextDropAt = game.time + 3000;
+    playSound('donations', 10);
     renderSupplies();
     updateStats();
     dropArea.querySelector('button').focus({ preventScroll: true });
@@ -358,7 +443,7 @@ function sortSupply(id, binType) {
     if (type !== binType) {
         game.stress = Math.min(100, game.stress + 5);
         announce(`That donation belongs in the ${ITEM_TYPES[type].name.toLowerCase()} bin.`);
-        playSound(false);
+        playSound('error', [25, 30, 25]);
         analytics('sort_supply', { result: 'incorrect', type });
         return;
     }
@@ -369,7 +454,7 @@ function sortSupply(id, binType) {
     renderSupplies();
     renderGuests();
     updateStats();
-    playSound(true);
+    playSound('sort-ok', 10);
     announce(`${ITEM_TYPES[type].name} added to stock. 15 points earned.`);
     analytics('sort_supply', { result: 'correct', type });
 }
@@ -378,13 +463,14 @@ function fulfillRequest(guest, type) {
     if (!guest.requests.has(type)) return;
     if (game.inventory[type] === 0) {
         announce(`${ITEM_TYPES[type].name} is out of stock. Sort more donations to restock.`);
-        playSound(false);
+        playSound('error', [25, 30, 25]);
         return;
     }
     game.inventory[type]--;
     guest.requests.delete(type);
     game.score += 25 + (type === 'jackets' ? game.event.jacketBonus ?? 0 : 0);
-    if (guest.requests.size === 0) {
+    const complete = guest.requests.size === 0;
+    if (complete) {
         game.guests.delete(guest.id);
         game.served++;
         announce(`${guest.profile.name} has everything they need.`);
@@ -398,7 +484,7 @@ function fulfillRequest(guest, type) {
     }
     renderSupplies();
     updateStats();
-    playSound(true);
+    playSound(complete ? 'guest-served' : 'item-given', 10);
     analytics('fulfill_request', { item: type });
 }
 
@@ -418,6 +504,7 @@ function callVolunteers() {
     renderGuests();
     updateStats();
     announce('Volunteers are cleaning stations and stocking supplies.');
+    playSound('volunteers', 15);
 }
 
 function updateStats() {
@@ -684,6 +771,8 @@ function endGame(reason) {
     scoreForm.querySelector('button').disabled = false;
     byId('score-feedback').textContent = '';
     gameOver.showModal();
+    stopAllSounds();
+    playSound('game-over', [40, 50, 40]);
     analytics('game_over', { reason });
 }
 
@@ -756,7 +845,10 @@ scoreForm.addEventListener('submit', async event => {
             body: JSON.stringify({ id: completedGame.leaderboardId, player_name: name, score: completedGame.score })
         });
         if (!response.ok) throw new Error('Score request failed');
-        if (game === completedGame) byId('score-feedback').textContent = 'Score saved to the leaderboard.';
+        if (game === completedGame) {
+            byId('score-feedback').textContent = 'Score saved to the leaderboard.';
+            playSound('chime');
+        }
     } catch {
         if (game === completedGame) {
             byId('score-feedback').textContent = 'Couldn’t save your score. Try again.';
@@ -768,8 +860,16 @@ scoreForm.addEventListener('submit', async event => {
 byId('start-game-btn').addEventListener('click', startGame);
 byId('restart-game-btn').addEventListener('click', startGame);
 for (const id of ['help-btn', 'hud-pause']) {
-    byId(id).addEventListener('click', () => help.showModal());
+    byId(id).addEventListener('click', () => {
+        stopAllSounds();
+        help.showModal();
+    });
 }
+document.querySelectorAll('.sound-toggle').forEach(button => button.addEventListener('click', toggleSound));
+document.addEventListener('keydown', event => {
+    if (event.key.toLowerCase() === 'm' && !event.target.closest('input, textarea')) toggleSound();
+});
+updateSoundButtons();
 for (const id of ['leaderboard-btn', 'final-leaderboard-btn']) {
     byId(id).addEventListener('click', () => {
         leaderboard.showModal();
@@ -781,7 +881,10 @@ gameOver.addEventListener('close', () => { if (game.over) gameOver.showModal(); 
 gameOver.addEventListener('cancel', event => event.preventDefault());
 // Pause when the player takes a call or switches apps, so the shift doesn't resume without them.
 document.addEventListener('visibilitychange', () => {
-    if (document.hidden && game && !game.over && !help.open && !leaderboard.open) help.showModal();
+    if (document.hidden) {
+        stopAllSounds();
+        if (game && !game.over && !help.open && !leaderboard.open) help.showModal();
+    }
 });
 document.querySelectorAll('[data-close]').forEach(button => {
     button.addEventListener('click', () => button.closest('dialog').close());

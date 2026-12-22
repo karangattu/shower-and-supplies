@@ -417,3 +417,209 @@ test.describe('Rules and difficulty', () => {
         await expect(page.getByRole('dialog', { name: 'Shift paused' })).toBeVisible();
     });
 });
+
+
+async function trackSounds(page) {
+    await page.addInitScript(() => {
+        window.__soundsPlayed = [];
+        HTMLMediaElement.prototype.play = function () {
+            window.__soundsPlayed.push(this.getAttribute('src'));
+            return Promise.resolve();
+        };
+    });
+}
+
+async function playedSounds(page) {
+    return page.evaluate(() => window.__soundsPlayed.map(src => src.split('/').pop().replace('.mp3', '')));
+}
+
+test.describe('Sound feedback', () => {
+    test('serves every sound clip locally as MP3 without calling external CDNs', async ({ page }) => {
+        const externalAudio = [];
+        page.on('request', request => {
+            if (/\.mp3|cdn\.freesound/i.test(request.url()) && !request.url().startsWith('http://127.0.0.1:')) {
+                externalAudio.push(request.url());
+            }
+        });
+        await openGame(page);
+        await startGame(page);
+        await page.clock.runFor(2000);
+        expect(externalAudio).toEqual([]);
+
+        const names = ['shower', 'washer', 'dryer', 'spray', 'clean-done', 'cycle-done', 'arrive', 'unhappy',
+            'guest-left', 'game-over', 'item-given', 'guest-served', 'donations', 'sort-ok', 'error', 'volunteers', 'new-day', 'chime'];
+        for (const name of names) {
+            const response = await page.request.get('/assets/sounds/' + name + '.mp3');
+            expect(response.ok()).toBe(true);
+            expect(response.headers()['content-type']).toContain('audio/mpeg');
+        }
+    });
+
+    test('plays distinct sounds for shower, spray cleaning, washer, and dryer', async ({ page }) => {
+        await trackSounds(page);
+        await page.setViewportSize({ width: 1366, height: 900 });
+        await openGame(page);
+        await startGame(page);
+
+        await page.evaluate(() => { window.__soundsPlayed.length = 0; });
+        await page.locator('#guest-1 .guest-action').click();
+        expect(await playedSounds(page)).toContain('shower');
+        expect(await playedSounds(page)).not.toContain('washer');
+        expect(await playedSounds(page)).not.toContain('dryer');
+
+        await page.evaluate(() => { window.__soundsPlayed.length = 0; });
+        await page.clock.runFor(10_200);
+        expect(await playedSounds(page)).toContain('cycle-done');
+
+        await page.evaluate(() => { window.__soundsPlayed.length = 0; });
+        await page.locator('#shower-0').click();
+        expect(await playedSounds(page)).toContain('spray');
+        await page.evaluate(() => { window.__soundsPlayed.length = 0; });
+        await page.clock.runFor(6500);
+        expect(await playedSounds(page)).toContain('clean-done');
+
+        // A guest needing a wash, then a dryer.
+        await page.evaluate(() => {
+            const guest = { id: 'wash-guest', profile: GUEST_PROFILES[0], state: 'washer', requests: new Set() };
+            resetWait(guest);
+            game.guests.set(guest.id, guest);
+            renderGuests();
+        });
+        await page.evaluate(() => { window.__soundsPlayed.length = 0; });
+        await page.locator('#wash-guest .guest-action').click();
+        expect(await playedSounds(page)).toContain('washer');
+
+        await page.evaluate(() => { window.__soundsPlayed.length = 0; });
+        await page.clock.runFor(12_200);
+        await page.locator('#wash-guest .guest-action').click();
+        expect(await playedSounds(page)).toContain('dryer');
+    });
+
+    test('warns when a guest becomes unhappy, plays a sting when they leave, and a sound at game over', async ({ page }) => {
+        await trackSounds(page);
+        await openGame(page);
+        await startGame(page);
+
+        await page.evaluate(() => {
+            const guest = game.guests.get('guest-1');
+            guest.waitLeft = guest.waitMax * 0.3;
+            window.__soundsPlayed.length = 0;
+        });
+        await page.clock.runFor(2000);
+        const warnings = (await playedSounds(page)).filter(name => name === 'unhappy');
+        expect(warnings).toEqual(['unhappy']);
+
+        await page.evaluate(() => {
+            game.guests.get('guest-1').waitLeft = 50;
+            window.__soundsPlayed.length = 0;
+        });
+        await page.clock.runFor(300);
+        expect(await playedSounds(page)).toContain('guest-left');
+        await expect(page.locator('#upset-guests-display')).toHaveText('1 / 5');
+
+        await page.evaluate(() => { window.__soundsPlayed.length = 0; game.guestsLeft = MAX_GUESTS_LEFT; });
+        await page.clock.runFor(300);
+        expect(await playedSounds(page)).toContain('game-over');
+        await expect(page.getByRole('dialog', { name: 'Shift complete' })).toBeVisible();
+    });
+
+    test('plays feedback cues for arrivals, items, donations, sorting, volunteers, and new days', async ({ page }) => {
+        await trackSounds(page);
+        await openGame(page);
+        await startGame(page);
+
+        await page.evaluate(() => {
+            game.inventory.razor = 3;
+            const giver = { id: 'multi', profile: GUEST_PROFILES[0], state: 'requesting', requests: new Set(['razor', 'shirts']) };
+            resetWait(giver);
+            game.guests.set('multi', giver);
+            renderGuests();
+        });
+
+        const runStep = async body => {
+            const played = await page.evaluate(code => {
+                window.__soundsPlayed.length = 0;
+                new Function(code)();
+                return window.__soundsPlayed.map(src => src.split('/').pop().replace('.mp3', ''));
+            }, body);
+            await page.clock.runFor(200);
+            return played;
+        };
+
+        expect(await runStep("fulfillRequest(game.guests.get('multi'), 'razor')")).toContain('item-given');
+        expect(await runStep("fulfillRequest(game.guests.get('multi'), 'shirts')")).toContain('guest-served');
+        expect(await runStep(`
+            game.inventory.razor = 0;
+            const needy = { id: 'needy', profile: GUEST_PROFILES[0], state: 'requesting', requests: new Set(['razor']) };
+            resetWait(needy);
+            game.guests.set('needy', needy);
+            renderGuests();
+            fulfillRequest(needy, 'razor');
+            game.guests.delete('needy');
+            renderGuests();
+        `)).toContain('error');
+
+        expect(await runStep("game.nextDropAt = 0; game.supplies.clear(); acceptDonations();")).toContain('donations');
+        const sortInfo = await page.evaluate(() => {
+            const id = [...game.supplies.keys()][0];
+            const type = game.supplies.get(id);
+            const wrong = Object.keys(ITEM_TYPES).find(t => t !== type);
+            return { id, type, wrong };
+        });
+        expect(await runStep(`sortSupply('${sortInfo.id}', '${sortInfo.wrong}')`)).toContain('error');
+        expect(await runStep(`sortSupply('${sortInfo.id}', '${sortInfo.type}')`)).toContain('sort-ok');
+        expect(await runStep("game.score = 500; game.volunteersUntil = 0; callVolunteers();")).toContain('volunteers');
+        expect(await runStep("startDay(2);")).toContain('new-day');
+
+        // Arrival chime on a new guest
+        await page.clock.runFor(2000);
+        await page.evaluate(() => {
+            game.nextGuestAt = game.time;
+            window.__soundsPlayed.length = 0;
+        });
+        await page.clock.runFor(150);
+        expect(await playedSounds(page)).toContain('arrive');
+    });
+
+    test('mutes and unmutes with header button, pause dialog button, and keyboard, and remembers it', async ({ page }) => {
+        await trackSounds(page);
+        await openGame(page);
+        await startGame(page);
+
+        const headerSound = page.locator('#sound-btn');
+        await expect(headerSound).toHaveAttribute('aria-pressed', 'true');
+        await headerSound.click();
+        await expect(headerSound).toHaveAttribute('aria-pressed', 'false');
+        await expect(headerSound).toHaveAttribute('aria-label', 'Sound off');
+
+        await page.evaluate(() => { window.__soundsPlayed.length = 0; });
+        await page.locator('#guest-1 .guest-action').click();
+        expect(await playedSounds(page)).toEqual([]);
+
+        await page.getByRole('button', { name: 'Pause' }).first().click();
+        const dialogSound = page.locator('#help-modal .sound-toggle');
+        await expect(dialogSound).toHaveAttribute('aria-pressed', 'false');
+        await dialogSound.click();
+        await expect(dialogSound).toHaveAttribute('aria-pressed', 'true');
+        await expect(headerSound).toHaveAttribute('aria-pressed', 'true');
+        expect(await playedSounds(page)).toContain('chime');
+
+        await page.getByRole('button', { name: 'Resume shift' }).click();
+        await page.keyboard.press('m');
+        await expect(headerSound).toHaveAttribute('aria-pressed', 'false');
+        await page.reload();
+        await expect(page.locator('#sound-btn')).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    test('keeps the pause dialog Resume button fully visible on short phones with the sound toggle beside it', async ({ page }) => {
+        for (const [width, height] of [[320, 568], [568, 320], [724, 231]]) {
+            await page.setViewportSize({ width, height });
+            await openGame(page);
+            await startGame(page);
+            await page.getByRole('button', { name: 'Pause' }).first().click();
+            await expect(page.getByRole('button', { name: 'Resume shift' })).toBeInViewport({ ratio: 1 });
+            await expect(page.locator('#help-modal .sound-toggle')).toBeInViewport({ ratio: 1 });
+            await page.getByRole('button', { name: 'Resume shift' }).click();
+        }
+    });
+});

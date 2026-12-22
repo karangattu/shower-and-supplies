@@ -1,0 +1,31 @@
+Sound effects in this folder
+============================
+
+All sounds are sourced from Freesound (https://freesound.org) and released by their
+creators under Creative Commons Zero (CC0 1.0 Universal Public Domain Dedication),
+https://creativecommons.org/publicdomain/zero/1.0/ . No attribution is required.
+Each clip was trimmed, mixed, and volume-normalized for this game.
+
+- victory chime by 1bob — https://freesound.org/people/1bob/sounds/717771/ (CC0)
+- bell ding 1.wav by 5ro4 — https://freesound.org/people/5ro4/sounds/611113/ (CC0)
+- Shower water running by Caitlin_100 — https://freesound.org/people/Caitlin_100/sounds/384411/ (CC0)
+- ClothesDryer1.wav by MaudeCat — https://freesound.org/people/MaudeCat/sounds/257541/ (CC0)
+- Door slamming hard by NachtmahrTV — https://freesound.org/people/NachtmahrTV/sounds/571797/ (CC0)
+- ShiningRinging by NoisyRedFox — https://freesound.org/people/NoisyRedFox/sounds/759840/ (CC0)
+- Triple_Ping_Notification_Sound_Mobile_Optimized by PiesHelpfulOven — https://freesound.org/people/PiesHelpfulOven/sounds/842513/ (CC0)
+- Shop Door Chime by Qvantor — https://freesound.org/people/Qvantor/sounds/879804/ (CC0)
+- Shower handle turn on and off quickly by SpliceSound — https://freesound.org/people/SpliceSound/sounds/369869/ (CC0)
+- birds chirping by True_Killian — https://freesound.org/people/True_Killian/sounds/760476/ (CC0)
+- washing machine rinse .wav by afnan808 — https://freesound.org/people/afnan808/sounds/384121/ (CC0)
+- Coin_C_07 by cabled_mess — https://freesound.org/people/cabled_mess/sounds/350875/ (CC0)
+- "Coach" Whistle.aiff by connersaw8 — https://freesound.org/people/connersaw8/sounds/161662/ (CC0)
+- Box Falling Down by danlucaz — https://freesound.org/people/danlucaz/sounds/500283/ (CC0)
+- Cancel or No Button Sound by el_boss — https://freesound.org/people/el_boss/sounds/788602/ (CC0)
+- Oh-disappointed.wav by esperar — https://freesound.org/people/esperar/sounds/170765/ (CC0)
+- Tumble dryer door open close.wav by greatsoundstube — https://freesound.org/people/greatsoundstube/sounds/631886/ (CC0)
+- wah wah sad trombone.wav by kirbydx — https://freesound.org/people/kirbydx/sounds/175409/ (CC0)
+- Spray Bottle.wav by mincedbeats — https://freesound.org/people/mincedbeats/sounds/593970/ (CC0)
+- wipe and scrub.wav by polyn — https://freesound.org/people/polyn/sounds/540972/ (CC0)
+- Pop 4 by quatricise — https://freesound.org/people/quatricise/sounds/789793/ (CC0)
+- D'oh (unhappy sound) by riippumattog — https://freesound.org/people/riippumattog/sounds/828385/ (CC0)
+- washmachine start.WAV by samplecat — https://freesound.org/people/samplecat/sounds/11576/ (CC0)
